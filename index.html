@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>理想氣體方程式 (PV=nRT) 終極模擬版</title>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --accent-color: #3498db;
+            --danger-color: #e74c3c;
+            --success-color: #27ae60;
+            --bg-color: #f5f6fa;
+            --panel-bg: #ffffff;
+        }
+
+        body {
+            font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg-color);
+            color: var(--primary-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 { margin-bottom: 5px; }
+        
+        /* 數學公式區域 */
+        .formula-container {
+            text-align: center;
+            margin-bottom: 20px;
+            width: 100%;
+            max-width: 800px;
+        }
+        
+        .main-formula {
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .calc-display {
+            font-family: 'Courier New', monospace;
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.3);
+            white-space: nowrap;
+            overflow-x: auto;
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            max-width: 1100px;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .controls {
+            flex: 1;
+            min-width: 320px;
+            background: var(--panel-bg);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .visualization {
+            flex: 2;
+            min-width: 320px;
+            background: var(--panel-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .control-group { margin-bottom: 25px; }
+        
+        label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+            height: 8px;
+            background: #ddd;
+            border-radius: 5px;
+            outline: none;
+        }
+
+        .value-tag {
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+
+        /* 數據儀表板 */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-box {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border-top: 4px solid #ccc;
+        }
+
+        .stat-box.pressure { border-top-color: var(--danger-color); }
+        .stat-box.collision { border-top-color: var(--success-color); }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+        
+        .stat-label { font-size: 0.9rem; color: #7f8c8d; }
+        .stat-unit { font-size: 1rem; color: #7f8c8d; font-weight: normal; }
+
+        canvas {
+            border: 2px solid #34495e;
+            background: #ffffff;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            cursor: crosshair;
+        }
+
+        .legend {
+            font-size: 0.85rem;
+            color: #7f8c8d;
+            background: #eee;
+            padding: 5px 10px;
+            border-radius: 4px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .color-scale {
+            width: 100px;
+            height: 10px;
+            background: linear-gradient(to right, blue, red);
+            display: inline-block;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>PV=nRT 互動實驗室</h1>
+    
+    <div class="formula-container">
+        <div class="main-formula">$$ P = \frac{n \times R \times T}{V} $$</div>
+        <div class="calc-display" id="dynamic-calc">
+            P = ...
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="controls">
+            <h3>實驗參數</h3>
+            
+            <div class="control-group">
+                <label>莫耳數 (n) <span class="value-tag" id="val-n">1.0 mol</span></label>
+                <input type="range" id="input-n" min="0.5" max="5.0" step="0.1" value="1.0">
+            </div>
+
+            <div class="control-group">
+                <label>溫度 (T) <span class="value-tag" id="val-t">300 K</span></label>
+                <input type="range" id="input-t" min="100" max="1000" step="10" value="300">
+            </div>
+
+            <div class="control-group">
+                <label>體積 (V) <span class="value-tag" id="val-v">10.0 L</span></label>
+                <input type="range" id="input-v" min="5.0" max="20.0" step="0.5" value="10.0">
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-box pressure">
+                    <div class="stat-label">理論壓力 (P)</div>
+                    <div class="stat-value" style="color: var(--danger-color);">
+                        <span id="output-p">0.00</span>
+                        <span class="stat-unit">kPa</span>
+                    </div>
+                </div>
+                
+                <div class="stat-box collision">
+                    <div class="stat-label">微觀碰撞頻率</div>
+                    <div class="stat-value" style="color: var(--success-color);">
+                        <span id="output-collisions">0</span>
+                        <span class="stat-unit">次/秒</span>
+                    </div>
+                </div>
+            </div>
+            <p style="font-size: 0.8rem; color: #666; margin-top: 10px; line-height: 1.5;">
+                * 註：當溫度升高，粒子顏色會變紅且速度變快，導致撞擊牆壁次數增加，進而使壓力上升。
+            </p>
+        </div>
+
+        <div class="visualization">
+            <canvas id="simCanvas" width="550" height="350"></canvas>
+            <div class="legend">
+                <span>低溫</span>
+                <span class="color-scale"></span>
+                <span>高溫</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <script>
+        const R = 8.314; // 理想氣體常數
+
+        // DOM 元素
+        const inputs = {
+            n: document.getElementById('input-n'),
+            t: document.getElementById('input-t'),
+            v: document.getElementById('input-v')
+        };
+        const displays = {
+            n: document.getElementById('val-n'),
+            t: document.getElementById('val-t'),
+            v: document.getElementById('val-v'),
+            p: document.getElementById('output-p'),
+            calc: document.getElementById('dynamic-calc'),
+            col: document.getElementById('output-collisions')
+        };
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 模擬變數
+        let particles = [];
+        let containerWidth = 0;
+        const containerHeight = 350;
+        const pixelScale = 25; // 1L = 25px
+        
+        // 碰撞統計相關
+        let collisionCounter = 0;
+        let lastTime = 0;
+        let collisionRate = 0;
+
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                this.x = Math.random() * (containerWidth - 20) + 10;
+                this.y = Math.random() * (containerHeight - 20) + 10;
+                const angle = Math.random() * Math.PI * 2;
+                this.vx = Math.cos(angle); 
+                this.vy = Math.sin(angle);
+                this.radius = 4;
+                this.color = '#3498db'; // 預設顏色
+            }
+
+            update(speedFactor) {
+                // 移動
+                this.x += this.vx * speedFactor;
+                this.y += this.vy * speedFactor;
+
+                let collided = false;
+
+                // X軸 碰撞檢測 (左右牆壁)
+                if (this.x - this.radius < 0) {
+                    this.x = this.radius;
+                    this.vx *= -1;
+                    collided = true;
+                } else if (this.x + this.radius > containerWidth) {
+                    this.x = containerWidth - this.radius;
+                    this.vx *= -1;
+                    collided = true;
+                }
+
+                // Y軸 碰撞檢測 (上下牆壁)
+                if (this.y - this.radius < 0) {
+                    this.y = this.radius;
+                    this.vy *= -1;
+                    collided = true;
+                } else if (this.y + this.radius > containerHeight) {
+                    this.y = containerHeight - this.radius;
+                    this.vy *= -1;
+                    collided = true;
+                }
+
+                // 如果發生碰撞，計數器+1
+                if (collided) {
+                    collisionCounter++;
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                // 畫外框讓粒子更清楚
+                ctx.strokeStyle = "rgba(0,0,0,0.2)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.closePath();
+            }
+        }
+
+        // 計算溫度顏色：藍色(冷) -> 紅色(熱)
+        function getTemperatureColor(t) {
+            const minT = 100;
+            const maxT = 1000;
+            
+            // 計算百分比 0~1
+            let percent = (t - minT) / (maxT - minT);
+            if (percent < 0) percent = 0;
+            if (percent > 1) percent = 1;
+
+            // HSL: 240(藍) -> 0(紅)
+            const hue = 240 - (percent * 240); 
+            // 飽和度 80%, 亮度 50%
+            return `hsl(${hue}, 80%, 50%)`;
+        }
+
+        function updateSimulation() {
+            const n = parseFloat(inputs.n.value);
+            const T = parseFloat(inputs.t.value);
+            const V = parseFloat(inputs.v.value);
+
+            // 1. 更新數值顯示
+            displays.n.textContent = n.toFixed(1) + " mol";
+            displays.t.textContent = T + " K";
+            displays.v.textContent = V.toFixed(1) + " L";
+
+            // 2. 計算壓力
+            const P = (n * R * T) / V;
+            displays.p.textContent = P.toFixed(2);
+
+            // 3. 更新動態算式
+            displays.calc.textContent = `P = (${n.toFixed(1)} × ${R} × ${T}) / ${V.toFixed(1)} = ${P.toFixed(2)} kPa`;
+
+            // 4. 更新物理環境
+            containerWidth = V * pixelScale; 
+            
+            // 粒子數量 (1mol = 30顆)
+            const targetParticleCount = Math.floor(n * 30);
+            
+            if (particles.length < targetParticleCount) {
+                for (let i = particles.length; i < targetParticleCount; i++) {
+                    particles.push(new Particle());
+                }
+            } else if (particles.length > targetParticleCount) {
+                particles.splice(targetParticleCount);
+            }
+
+            // 防止調整體積時粒子卡在牆外
+            particles.forEach(p => {
+                if (p.x > containerWidth) p.x = containerWidth - 10;
+            });
+        }
+
+        // 動畫循環
+        function animate(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const deltaTime = timestamp - lastTime;
+
+            // 每 500ms 更新一次碰撞頻率顯示
+            if (deltaTime >= 500) {
+                collisionRate = Math.round((collisionCounter / deltaTime) * 1000);
+                displays.col.textContent = collisionRate;
+                collisionCounter = 0;
+                lastTime = timestamp;
+            }
+
+            const T = parseFloat(inputs.t.value);
+            
+            // === 關鍵修改：速度係數加大至 0.4 ===
+            const speedFactor = Math.sqrt(T) * 0.4; 
+            
+            // === 關鍵修改：取得溫度對應顏色 ===
+            const currentColor = getTemperatureColor(T);
+
+            // 繪圖
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 容器
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, containerWidth, containerHeight);
+
+            // 活塞
+            ctx.fillStyle = '#95a5a6';
+            ctx.fillRect(containerWidth, 0, 15, containerHeight);
+            
+            // 粒子
+            particles.forEach(p => {
+                p.color = currentColor; // 更新顏色
+                p.update(speedFactor);
+                p.draw();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        // 事件監聽
+        Object.values(inputs).forEach(input => {
+            input.addEventListener('input', updateSimulation);
+        });
+
+        // 啟動
+        updateSimulation();
+        requestAnimationFrame(animate);
+
+    </script>
+</body>
+</html>
